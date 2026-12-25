@@ -58,6 +58,7 @@ jobs:
           # the PKGI_VERSION shown in the app header/log so the built binary
           # matches the release it was published from.
           DISPLAY_VERSION="${TAG#v}"
+          VITA_VERSION_NUM="${DISPLAY_VERSION%%-*}"
           export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
           export DYLD_LIBRARY_PATH="${DYLD_LIBRARY_PATH:-}"
           # shellcheck disable=SC1091
@@ -69,7 +70,7 @@ jobs:
             -DVITA_TITLEID=PKGJ00099 \
             -DVITA_APP_NAME=PKGj \
             -DPKGI_DISPLAY_VERSION="${DISPLAY_VERSION}" \
-            -DVITA_VERSION=0.61
+            -DVITA_VERSION="${VITA_VERSION_NUM}"
           cmake --build .
 
       - name: Upload pkgj.vpk
