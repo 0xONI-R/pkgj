@@ -2,14 +2,15 @@
 #include "curlhttp.hpp"
 #include "file.hpp"
 #include "pkgi.hpp"
+#include "version.hpp"
 
 #include <boost/scope_exit.hpp>
 
 #include <vector>
 
-// GitHub Releases API — latest release for toaster-code/pkgj
+// GitHub Releases API — latest release of this fork
 #define PKGj_RELEASES_API \
-    "https://api.github.com/repos/toaster-code/pkgj/releases/latest"
+    "https://api.github.com/repos/0xONI-R/pkgj/releases/latest"
 
 namespace
 {
@@ -171,13 +172,13 @@ void update_thread()
 
         LOGF("Latest release: {}", tag);
 
-        // Strip leading 'v' for version comparison against PKGI_VERSION
-        const std::string tag_ver =
-                (!tag.empty() && tag[0] == 'v') ? tag.substr(1) : tag;
-
-        if (tag_ver == PKGI_VERSION)
+        // Compare semantically: strips the leading 'v', handles numeric core
+        // and pre-release suffixes ("0.61-test1"), and never offers a downgrade.
+        if (!pkgi::is_newer_version(tag, PKGI_VERSION))
         {
-            LOGF("Already on latest version {}", PKGI_VERSION);
+            LOGF("Already on latest version {} (latest release is {})",
+                 PKGI_VERSION,
+                 tag);
             return;
         }
 
