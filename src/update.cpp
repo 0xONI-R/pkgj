@@ -6,67 +6,111 @@
 
 #include <boost/scope_exit.hpp>
 
+#include <cctype>
+#include <utility>
 #include <vector>
 
-// GitHub Releases API — latest release of this fork
+// GitHub Releases API — newest release of this fork (including pre-releases;
+// use the list endpoint because /releases/latest skips pre-releases and the
+// 0xONI-R test releases are marked as pre-releases).
 #define PKGj_RELEASES_API \
-    "https://api.github.com/repos/0xONI-R/pkgj/releases/latest"
+    "https://api.github.com/repos/0xONI-R/pkgj/releases?per_page=1"
 
 namespace
 {
 std::string release_tag;
 std::string download_url;
 
-// Minimal JSON string extractor: finds  "key":"value"  and returns the value.
+// GitHub returns pretty-printed JSON ("key": "value" with whitespace after
+// the colon), so skip whitespace around the ':' instead of matching exact
+// substrings.  Finds the next occurrence of "key": "value" starting at
+// `from`; returns the decoded value and the position just past the closing
+// quote.
+static bool find_json_string(
+        const std::string& json,
+        const std::string& key,
+        size_t from,
+        std::string& value,
+        size_t& next)
+{
+    const auto token = "\"" + key + "\"";
+    while (true)
+    {
+        const auto key_pos = json.find(token, from);
+        if (key_pos == std::string::npos)
+            return false;
+
+        size_t pos = key_pos + token.size();
+        while (pos < json.size() &&
+               std::isspace(static_cast<unsigned char>(json[pos])))
+            ++pos;
+        if (pos >= json.size() || json[pos] != ':')
+        {
+            from = key_pos + token.size();
+            continue;
+        }
+        ++pos;
+        while (pos < json.size() &&
+               std::isspace(static_cast<unsigned char>(json[pos])))
+            ++pos;
+        if (pos >= json.size() || json[pos] != '"')
+        {
+            from = key_pos + token.size();
+            continue;
+        }
+        ++pos;
+
+        std::string result;
+        while (pos < json.size() && json[pos] != '"')
+        {
+            if (json[pos] == '\\' && pos + 1 < json.size())
+            {
+                ++pos;
+                if (json[pos] == '"')       result += '"';
+                else if (json[pos] == '\\') result += '\\';
+                else if (json[pos] == '/')  result += '/';
+                else                        result += json[pos];
+            }
+            else
+            {
+                result += json[pos];
+            }
+            ++pos;
+        }
+        if (pos >= json.size())
+            return false;
+        value = std::move(result);
+        next  = pos + 1;
+        return true;
+    }
+}
+
+// Minimal JSON string extractor: finds  "key": "value"  and returns the value.
 static std::string extract_json_str(
         const std::string& json, const std::string& key)
 {
-    const auto search = "\"" + key + "\":\"";
-    auto pos = json.find(search);
-    if (pos == std::string::npos)
+    std::string value;
+    size_t next = 0;
+    if (!find_json_string(json, key, 0, value, next))
         return {};
-    pos += search.size();
-    std::string result;
-    while (pos < json.size() && json[pos] != '"')
-    {
-        if (json[pos] == '\\' && pos + 1 < json.size())
-        {
-            ++pos;
-            if (json[pos] == '"')       result += '"';
-            else if (json[pos] == '\\') result += '\\';
-            else if (json[pos] == '/')  result += '/';
-            else                        result += json[pos];
-        }
-        else
-        {
-            result += json[pos];
-        }
-        ++pos;
-    }
-    return result;
+    return value;
 }
 
 // Find the browser_download_url for the first .vpk asset in a JSON releases
-// response.  The structure is: "assets":[{...,"browser_download_url":"..."}]
+// response.  Each asset object contains "browser_download_url": "...".
 static std::string find_vpk_url(const std::string& json)
 {
-    // Iterate over browser_download_url values and return first .vpk
     size_t search_from = 0;
-    const std::string key = "\"browser_download_url\":\"";
-    while (true)
+    std::string url;
+    size_t next = 0;
+    while (find_json_string(
+            json, "browser_download_url", search_from, url, next))
     {
-        auto pos = json.find(key, search_from);
-        if (pos == std::string::npos)
-            return {};
-        pos += key.size();
-        std::string url;
-        while (pos < json.size() && json[pos] != '"')
-            url += json[pos++];
-        if (url.size() > 4 &&
-            url.substr(url.size() - 4) == ".vpk")
+        if (url.size() > 4 && url.substr(url.size() - 4) == ".vpk")
             return url;
-        search_from = pos;
+        search_from = next;
     }
+    return {};
 }
 
 void start_download()
