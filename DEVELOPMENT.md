@@ -212,15 +212,17 @@ tmp/data.bin
 
 ---
 
-### Test 4 — LiveArea queue smoke test (host, no Vita needed)
+### Test 4 — Host smoke tests (version + LiveArea queue, no Vita needed)
 
-The LiveArea wait queue is written by `pkgi.cpp` through the pure parser/serialiser in `src/bgdlqueue.hpp` (tab-separated `type`, `content`, `name`, `url`, `zrif`; file `<config folder>/bgdl_queue.txt`). The host unit test compiles that real header directly:
+Two pure headers are compiled and exercised directly on the host: `src/version.hpp` (semantic release-tag comparison used by the update check, tested by `tests/version_test.cpp`) and `src/bgdlqueue.hpp` (the tab-separated LiveArea wait queue `type`, `content`, `name`, `url`, `zrif` in `<config folder>/bgdl_queue.txt`, tested by `tests/bgdl_queue_test.cpp`).
 
 ```bash
 tests/run_smoke.sh
 ```
 
-Expected last line: `all queue smoke checks passed`.
+Expected output: `version.hpp tests: OK`, then the queue checks ending with `all queue smoke checks passed`.
+
+On-device verification was done on PS Vita firmware 3.74 (HENkaku/Enso); firmware 3.65 or lower requires iTLS-Enso for HTTPS.
 
 For the on-device manual checklist (multi-select, parked queue entries, log lines) see [docs/queue-smoke.md](docs/queue-smoke.md).
 

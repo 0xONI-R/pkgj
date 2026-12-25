@@ -4,6 +4,8 @@
 
 Fork release of `0xONI-R/pkgj` (base: 0.59-beta2 + 0.61 work). Test builds are tagged `v0.61-test0`, `v0.61-test1` and `v0.61-test2`; release artifacts are `PKGj-<version>.vpk` with title ID `PKGJ00099`.
 
+Verified on PS Vita firmware 3.74 (HENkaku/Enso, NoNpDrm); firmware 3.65 or lower requires iTLS-Enso for HTTPS.
+
 ### New features
 
 - **Multi-select batch install**: in game/demo/theme lists SELECT marks items, START clears the selection and OK queues the whole selection into LiveArea. Each entry gets its own license file (`ux0:bgdl/pkgj_<content>.dat`) so consecutive jobs do not overwrite the shell's shared `temp.dat`.

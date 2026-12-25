@@ -29,6 +29,8 @@ Get latest version as [vpk file here][pkgj_latest]. Release assets are named `PK
 
 Make sure unsafe mode is enabled in Henkaku settings.
 
+Developed and tested on PS Vita firmware 3.74 with HENkaku/Enso (NoNpDrm for licensed content). Firmware 3.65 or lower requires iTLS-Enso for HTTPS (see Q&A).
+
 Using application is pretty straight forward. Select item you want to install and press X and follow the instructions. To sort/filter/search press triangle.
 It will open context menu. Press triangle again to confirm choice(s) you make in menu. Or press O to cancel any changes you did.
 
@@ -99,7 +101,7 @@ PKGj resolves its configuration folder at startup (`pkgi_get_config_folder()`): 
 
 8. How do I use compatibility packs?
 
-    Compatiblity packs are deprecated and disabled by default. It is recommended to use [reF00D](https://github.com/dots-tb/reF00D) or [0syscall6](https://github.com/SKGleba/0syscall6). If you would still like to use compatiblity packs, set `url_comppack` to `https://gitlab.com/nopaystation_repos/nps_compati_packs/raw/master/` in the config file. Firmwares 3.65 or lower require a workaround for TLS. The compatibility pack list has not been updated since Oct 2019.
+    Compatiblity packs are deprecated and disabled by default. It is recommended to use [reF00D](https://github.com/dots-tb/reF00D) or [0syscall6](https://github.com/SKGleba/0syscall6). If you would still like to use compatiblity packs, set `url_comppack` to `https://gitlab.com/nopaystation_repos/nps_compati_packs/raw/master/` in the config file. Firmwares 3.65 or lower require iTLS-Enso for TLS. The compatibility pack list has not been updated since Oct 2019.
 
 # Building
 

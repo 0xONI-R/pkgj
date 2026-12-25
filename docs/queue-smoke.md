@@ -12,23 +12,32 @@ The config folder is resolved by `pkgi_get_config_folder()` in this order:
 `ur0:pkgj`, `ux0:pkgj`, `ur0:pkgi`, `ux0:pkgi` (first one containing
 `config.txt`), defaulting to `ux0:pkgj`.
 
-## 1. Host unit test (always runnable)
+Reference device for the on-device checks: PS Vita firmware 3.74 (HENkaku/Enso,
+NoNpDrm). Firmware 3.65 or lower requires iTLS-Enso for HTTPS.
 
-The parser/serialiser lives in `src/bgdlqueue.hpp` and is compiled into
-`src/pkgi.cpp`. The host test exercises the real header without VitaSDK:
+## 1. Host smoke test (always runnable)
+
+The version comparison lives in `src/version.hpp` and the LiveArea queue
+parser/serialiser in `src/bgdlqueue.hpp` (included by `src/pkgi.cpp`). The host
+test exercises both real headers without VitaSDK:
 
 ```bash
 tests/run_smoke.sh
 ```
 
-Expected final line:
+Expected lines:
 
 ```
+version.hpp tests: OK
+...
 all queue smoke checks passed
 ```
 
-It checks the on-disk tab-separated format, round-trip fidelity, duplicate
-suppression by content id, and skipping of malformed/incomplete lines.
+The version test checks tag parsing (`v` prefix, whitespace, numeric core,
+pre-release suffixes) and that a `0.61-test1` build is not offered older
+stable releases. The queue test checks the on-disk tab-separated format,
+round-trip fidelity, duplicate suppression by content id, and skipping of
+malformed/incomplete lines.
 
 ## 2. On-device checklist (manual, needs a Vita)
 
