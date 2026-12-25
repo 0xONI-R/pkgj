@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Build and run the host-side smoke test for the PKGj LiveArea queue logic.
+# Build and run the host-side smoke tests for PKGj:
+#   * src/version.hpp   (release version comparison used by the update check)
+#   * src/bgdlqueue.hpp (LiveArea wait queue parser/serialiser)
 # Usage: tests/run_smoke.sh
 set -euo pipefail
 
@@ -10,7 +12,13 @@ mkdir -p "$OUT_DIR"
 
 "$CXX" -std=c++17 -Wall -Wextra -Werror \
     -I "$ROOT/src" \
+    "$ROOT/tests/version_test.cpp" \
+    -o "$OUT_DIR/version_test"
+
+"$CXX" -std=c++17 -Wall -Wextra -Werror \
+    -I "$ROOT/src" \
     "$ROOT/tests/bgdl_queue_test.cpp" \
     -o "$OUT_DIR/bgdl_queue_test"
 
+"$OUT_DIR/version_test"
 "$OUT_DIR/bgdl_queue_test"
