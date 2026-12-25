@@ -24,17 +24,25 @@ Mutex tls_mutex("pkgi_tls_mutex");
 
 // Certificate verification is enabled whenever the platform can do it.  Some
 // Vita firmwares ship no usable CA store; there the handshake fails for
-// perfectly valid certificates, so those errors fall back to the previous
+// perfectly valid certificates (CURLE_PEER_FAILED_VERIFICATION / "unable to
+// get local issuer certificate"), so those errors fall back to the previous
 // behaviour (no verification) *once* and the fact is remembered, instead of
 // disabling verification for every request up front.
-bool tls_verification_usable = true;
+//
+// Only errors that specifically mean "the certificate could not be verified"
+// belong here.  CURLE_SSL_CONNECT_ERROR is a generic transport/handshake
+// failure (timeout, reset, EOF, wrong protocol) and must NOT disable
+// verification for the rest of the process; otherwise one flaky connection
+// turns every later request unauthenticated.
+std::atomic<bool> tls_verification_usable{true};
 
 bool is_certificate_error(CURLcode code)
 {
     return code == CURLE_PEER_FAILED_VERIFICATION ||
            code == CURLE_SSL_CACERT_BADFILE ||
            code == CURLE_SSL_CERTPROBLEM ||
-           code == CURLE_SSL_CONNECT_ERROR;
+           code == CURLE_SSL_CRL_BADFILE ||
+           code == CURLE_SSL_ISSUER_ERROR;
 }
 } // namespace
 
@@ -73,7 +81,7 @@ void CurlHttp::start(const std::string& url, uint64_t offset)
     curl_easy_setopt(_curl, CURLOPT_USERAGENT,        "libhttp/3.65 (PS Vita)");
     curl_easy_setopt(_curl, CURLOPT_FOLLOWLOCATION,   1L);
     curl_easy_setopt(_curl, CURLOPT_MAXREDIRS,        5L);
-    const bool verify = tls_verification_usable;
+    const bool verify = tls_verification_usable.load();
     curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER,   verify ? 1L : 0L);
     curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYHOST,   verify ? 2L : 0L);
     curl_easy_setopt(_curl, CURLOPT_CONNECTTIMEOUT,   30L);
@@ -102,13 +110,25 @@ void CurlHttp::start(const std::string& url, uint64_t offset)
                 "without verification, the connection is NOT authenticated",
                 url.c_str(),
                 curl_easy_strerror(res));
-        tls_verification_usable = false;
         _body.clear();
         _read_pos = 0;
         std::memset(_err_buf, 0, sizeof(_err_buf));
         curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
         curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYHOST, 0L);
         res = curl_easy_perform(_curl);
+        if (res == CURLE_OK)
+        {
+            // The unauthenticated handshake worked, so the CA store really is
+            // unusable on this firmware; remember it for later requests.
+            tls_verification_usable.store(false);
+        }
+        else
+        {
+            LOG_WARN(
+                    "Retry without certificate verification failed too (%s); "
+                    "keeping verification enabled",
+                    curl_easy_strerror(res));
+        }
     }
 
     curl_easy_getinfo(_curl, CURLINFO_RESPONSE_CODE, &_status_code);
