@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.61
+
+Fork release of `0xONI-R/pkgj` (base: 0.59-beta2 + 0.61 work). Test builds are tagged `v0.61-test0`, `v0.61-test1` and `v0.61-test2`; release artifacts are `PKGj-<version>.vpk` with title ID `PKGJ00099`.
+
+### New features
+
+- **Multi-select batch install**: in game/demo/theme lists SELECT marks items, START clears the selection and OK queues the whole selection into LiveArea. Each entry gets its own license file (`ux0:bgdl/pkgj_<content>.dat`) so consecutive jobs do not overwrite the shell's shared `temp.dat`.
+- **PKGj wait queue for a busy LiveArea queue**: when the shell refuses another background download (`0x80103aXX`), installs are parked in `<config folder>/bgdl_queue.txt` instead of silently falling back to the in-app downloader. PKGj feeds them to LiveArea from the main loop as soon as a slot is free; duplicates by content id are ignored.
+- **Update check against `0xONI-R/pkgj` releases**: uses the GitHub Releases API including pre-releases and compares versions semantically (`src/version.hpp`), so a `0.61-test1` build is not offered a `0.61` stable release as an upgrade and pre-release suffixes (`test2` < `test10`) order naturally.
+- **Personal annotations & flags**: per-title flag and free-text comment stored in `<config folder>/annotations.db`.
+- **DLC / PSP improvements**: DLC multi-select, PSP game details view, PSM Runtime auto-download, redownload prompt for already installed games.
+- **2-column GameView** with description fetcher, chihiro screenshot fetching, Japanese font merge, and a graphical Linux simulator (`pkgj_sim`).
+- **Branding**: consistent `PKGj` spelling; release/test builds use title ID `PKGJ00099` so they install alongside stock `PKGJ00000`.
+
+### Bug fixes and hardening
+
+- **Crash safety**: database reloads are deferred to the main loop, fetchers snapshot `DbItem` instead of keeping pointers, `bgdl` imports are checked; a persistent log (`<config folder>/log.txt`) is written for crash diagnosis.
+- **TLS**: curl/OpenSSL transfers are serialised through one mutex (VitaSDK's OpenSSL is not built with thread support, which caused `C2-12828-1` aborts), and the certificate-verification fallback is restricted to real certificate errors instead of all `CURLE_SSL_CONNECT_ERROR` failures.
+- **LiveArea/bgdl**: tolerate an already resident `libshellsvc` (`0x8002D013`), trace each queue step and fall back to the in-app downloader only when the queue is unusable; fixed inverted `pkgi_zrif_decode` success checks in the batch install and queue feeder.
+- **Release CI**: branch builds (`build.yml`) only publish artifacts; tag pushes (`v*`) are handled by `release.yml`, which builds Vita + host binaries, derives `VITA_VERSION` from the tag, writes SHA-256 checksums and marks test/beta/alpha/rc tags as pre-releases.
+- **Update JSON parsing**: accept pretty-printed GitHub JSON and query `/releases?per_page=1` so pre-releases are visible.
 
 ## 0.59-beta2
 

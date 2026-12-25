@@ -1,6 +1,8 @@
-# PKGj — Developer Guide (toaster-code/pkgj fork)
+# PKGj — Developer Guide (0xONI-R/pkgj fork)
 
-This document covers: what changed in this fork, how to build, how to test via the CLI simulator, and how to generate the final Vita binary (`.vpk`).
+This document covers: what changed in this fork, how to build, how to test via the CLI simulator and host unit test, and how to generate the final Vita binary (`.vpk`).
+
+The fork is maintained at [0xONI-R/pkgj](https://github.com/0xONI-R/pkgj); upstream is [blastrock/pkgj](https://github.com/blastrock/pkgj). See [CHANGELOG.md](CHANGELOG.md) for the full 0.61 feature list and fork-specific fixes.
 
 ---
 
@@ -20,6 +22,8 @@ This document covers: what changed in this fork, how to build, how to test via t
 This fork extends the original [blastrock/pkgj](https://github.com/blastrock/pkgj) with a **personal annotation system** that lets users attach a personal flag (e.g. "Broken", "Favorite", "Completed") and a free-text comment to any title in the list — directly from the GameView — without modifying any existing database.
 
 The original application had no way to track personal notes about a game. The change adds this capability in a **non-breaking** way: a new SQLite file is created alongside the existing databases, and all existing data is untouched.
+
+Since 0.61 the fork also adds multi-select batch installs into LiveArea, a PKGj-side wait queue for a busy LiveArea queue, the GitHub-based update check against `0xONI-R/pkgj` releases, crash-safety and TLS fixes, and a persistent log file — see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -50,9 +54,11 @@ The original application had no way to track personal notes about a game. The ch
 
 Annotations are stored in:
 ```
-ux0:data/pkgj/annotations.db       (on Vita)
-<configFolder>/annotations.db      (in simulator)
+ux0:pkgj/annotations.db       (on Vita, default config folder)
+<configFolder>/annotations.db (in simulator)
 ```
+
+`<configFolder>` is resolved by `pkgi_get_config_folder()` (`src/vita.cpp`): the first of `ur0:pkgj`, `ux0:pkgj`, `ur0:pkgi`, `ux0:pkgi` that already contains `config.txt`; otherwise `ux0:pkgj` is created and used. `annotations.db`, `bgdl_queue.txt`, `log.txt` and `config.txt` all live in that same folder.
 
 This is a standard SQLite3 file with one table:
 ```sql
@@ -73,8 +79,10 @@ Annotations survive database refreshes and app restarts. The file is created aut
 
 - Linux (Debian/Ubuntu recommended)
 - `gcc-12` and `g++-12`
-- Python 3.6+ with [Poetry](https://python-poetry.org/)
+- Python 3.6+ with [Poetry](https://python-poetry.org/) and Conan 2 (`ci/pyproject.toml` allows `^2.0.7`, the lockfile pins 2.0.7; the recipe was also verified with 2.0.17)
 - Internet access (Conan downloads dependencies on first build)
+
+No manual VitaSDK install is required: `ci/conan-vitasdk` provisions the pinned VitaSDK 2026.08 (`sdk-core-2026.08.0`) and its checksum-pinned add-on libraries through Conan.
 
 ### Steps
 
@@ -204,40 +212,27 @@ tmp/data.bin
 
 ---
 
+### Test 4 — LiveArea queue smoke test (host, no Vita needed)
+
+The LiveArea wait queue is written by `pkgi.cpp` through the pure parser/serialiser in `src/bgdlqueue.hpp` (tab-separated `type`, `content`, `name`, `url`, `zrif`; file `<config folder>/bgdl_queue.txt`). The host unit test compiles that real header directly:
+
+```bash
+tests/run_smoke.sh
+```
+
+Expected last line: `all queue smoke checks passed`.
+
+For the on-device manual checklist (multi-select, parked queue entries, log lines) see [docs/queue-smoke.md](docs/queue-smoke.md).
+
+---
+
 ## 5. How to generate the Vita binary
 
-### Additional prerequisites
+### VitaSDK
 
-- [VitaSDK](https://vitasdk.org/) installed — see install steps below
-- VitaSDK in PATH: `export VITASDK=~/vitasdk && export PATH=$VITASDK/bin:$PATH`
+The Conan recipe `ci/conan-vitasdk` downloads VitaSDK 2026.08 from the immutable `sdk-core-2026.08.0` release (`vitasdk-bootstrap-x86_64-linux-gnu.tar.bz2`, SHA-256 checked) and the add-on archives (`libvita2d`, `libpng`, `libjpeg-turbo`, `taihen`, `openssl`, `zstd`, `curl`) from `vitasdk/packages`. That package only has a single `master` release tag, so each archive is pinned by SHA-256 in the recipe. The profile is `ci/conan/profiles/vita` (`vitasdk-toolchain/2026.08.0@blastrock/pkgj`).
 
-### Install VitaSDK (if not present)
-
-Without this the Vita build will fail immediately with `arm-vita-eabi-gcc: command not found`.
-
-`bootstrap-vitasdk.sh` installs to the path in `$VITASDK`. If that variable is unset, it defaults to `/usr/local/vitasdk` (requires `sudo`). To install without root, point it somewhere in your home directory first:
-
-```bash
-# Option A — system-wide (requires sudo, installs to /usr/local/vitasdk)
-git clone https://github.com/vitasdk/vdpm /tmp/vdpm
-cd /tmp/vdpm
-sudo ./bootstrap-vitasdk.sh
-
-# Option B — user-local (no sudo, installs to ~/vitasdk)
-export VITASDK=~/vitasdk
-git clone https://github.com/vitasdk/vdpm /tmp/vdpm
-cd /tmp/vdpm
-./bootstrap-vitasdk.sh
-```
-
-After installation, add this to `~/.bashrc` (adjust path if you used Option B):
-
-```bash
-export VITASDK=/usr/local/vitasdk   # or ~/vitasdk for Option B
-export PATH=$VITASDK/bin:$PATH
-```
-
-Verify:
+You do **not** need to install VitaSDK with vdpm for the normal Conan build. A manual `arm-vita-eabi-gcc` is only useful if you want to poke at the toolchain outside Conan:
 
 ```bash
 arm-vita-eabi-gcc --version
@@ -310,3 +305,12 @@ PSVITAIP=192.168.1.x cmake --build . --target send
 | `src/imagefetcher.cpp` | **Modified** | `ImageFetcher::_try_submit()` submits network+disk work to worker slot; `get_status()` and `get_texture()` process result asynchronously and safely on main thread |
 | `cross.cmake` | **Modified** | Added `src/annotationdb.cpp` to the Vita executable source list |
 | `host.cmake` | **Modified** | Added `src/annotationdb.cpp` to the `pkgj_cli` source list |
+| `src/bgdlqueue.hpp` | **New** | Pure host-testable parser/serialiser for `bgdl_queue.txt` (LiveArea wait queue) |
+| `src/version.hpp` | **New** | Semantic version parsing/comparison for the `0xONI-R/pkgj` release update check |
+| `src/pkgi.cpp` | **Modified** | Multi-select batch install, PKGj LiveArea wait queue, annotations UI, persistent log integration |
+| `src/bgdl.cpp` | **Modified** | Tolerate resident `libshellsvc`, per-entry license file `ux0:bgdl/pkgj_<content>.dat` |
+| `src/curlhttp.cpp` | **Modified** | Serialised TLS transfers (VitaSDK OpenSSL is not thread-safe), narrower certificate-error fallback |
+| `src/update.cpp` | **Modified** | Update check against `0xONI-R/pkgj` releases (pre-releases included) |
+| `tests/bgdl_queue_test.cpp`, `tests/run_smoke.sh` | **New** | Host unit test for the queue file format |
+| `docs/queue-smoke.md` | **New** | Host test + on-device LiveArea queue smoke checklist |
+| `ci/conan-vitasdk/conanfile.py` | **Modified** | Pinned to VitaSDK 2026.08 (`sdk-core-2026.08.0`) with SHA-256 checks for all downloads |
