@@ -6,6 +6,7 @@ extern "C"
 }
 #include "annotationdb.hpp"
 #include "bgdl.hpp"
+#include "bgdlqueue.hpp"
 #include "comppackdb.hpp"
 #include "config.hpp"
 #include "configeditor.hpp"
@@ -38,6 +39,7 @@ extern SDL_Texture* sim_create_font_texture(const uint32_t* px, int w, int h);
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <memory>
 #include <set>
 #include <cctype>
@@ -154,15 +156,8 @@ bool has_pending_error = false;
 // (change_state DC0 fails with 0x80103aXX), and the old code answered that by
 // silently downloading inside PKGj, which pins the app to the foreground.
 // Instead the install is parked here and pushed into LiveArea as soon as the
-// shell's queue is empty again.
-struct BgdlQueueEntry
-{
-    int type = 0;
-    std::string content;
-    std::string name;
-    std::string url;
-    std::string zrif;
-};
+// shell's queue is empty again.  BgdlQueueEntry and the file format live in
+// bgdlqueue.hpp so they can be unit-tested on the host.
 
 int bgdl_queue_size = 0;
 bool bgdl_feed_disabled = false;
@@ -190,72 +185,16 @@ std::vector<BgdlQueueEntry> bgdl_queue_load()
     }
 
     const std::string text(data.begin(), data.end());
-    size_t start = 0;
-    while (start < text.size())
-    {
-        auto end = text.find('\n', start);
-        if (end == std::string::npos)
-            end = text.size();
-        const auto line = text.substr(start, end - start);
-        start = end + 1;
-        if (line.empty())
-            continue;
-
-        std::vector<std::string> fields;
-        size_t field_start = 0;
-        while (fields.size() < 4)
-        {
-            const auto separator = line.find('\t', field_start);
-            if (separator == std::string::npos)
-                break;
-            fields.push_back(line.substr(field_start, separator - field_start));
-            field_start = separator + 1;
-        }
-        if (fields.size() != 4)
-        {
-            LOGFW("bgdl queue: ignoring a malformed line");
-            continue;
-        }
-        fields.push_back(line.substr(field_start));
-
-        BgdlQueueEntry entry;
-        try
-        {
-            entry.type = std::stoi(fields[0]);
-        }
-        catch (const std::exception&)
-        {
-            LOGFW("bgdl queue: ignoring a line with an invalid type");
-            continue;
-        }
-        entry.content = fields[1];
-        entry.name = fields[2];
-        entry.url = fields[3];
-        entry.zrif = fields[4];
-        if (entry.content.empty() || entry.url.empty() || entry.zrif.empty())
-        {
-            LOGFW("bgdl queue: ignoring an incomplete line");
-            continue;
-        }
-
-        entries.push_back(entry);
-    }
-
+    std::vector<std::string> warnings;
+    entries = pkgi::bgdlqueue::parse(text, &warnings);
+    for (const auto& warning : warnings)
+        LOG_WARN("%s", warning.c_str());
     return entries;
 }
 
 void bgdl_queue_save(const std::vector<BgdlQueueEntry>& entries)
 {
-    std::string text;
-    for (const auto& entry : entries)
-        text += fmt::format(
-                "{}\t{}\t{}\t{}\t{}\n",
-                entry.type,
-                entry.content,
-                entry.name,
-                entry.url,
-                entry.zrif);
-
+    const std::string text = pkgi::bgdlqueue::serialize(entries);
     pkgi_save(bgdl_queue_path(), text.data(), text.size());
     bgdl_queue_size = static_cast<int>(entries.size());
 }
@@ -263,11 +202,9 @@ void bgdl_queue_save(const std::vector<BgdlQueueEntry>& entries)
 void bgdl_queue_add(const BgdlQueueEntry& entry)
 {
     auto entries = bgdl_queue_load();
-    for (const auto& existing : entries)
-        if (existing.content == entry.content)
-            return;
+    if (!pkgi::bgdlqueue::add_unique(entries, entry))
+        return;
 
-    entries.push_back(entry);
     bgdl_queue_save(entries);
     LOGF(
             "[{}] added to the PKGj queue ({} install(s) waiting)",
